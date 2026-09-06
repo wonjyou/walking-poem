@@ -9,6 +9,7 @@ const startLayer = document.getElementById("start");
 const endLayer = document.getElementById("ending");
 const whiteout = document.getElementById("whiteout");
 const rail = document.getElementById("rail");
+const poemLayer = document.getElementById("poem");
 
 // Phones pay for the shadow pass and the tree count more than anything else,
 // so the scene is built lighter there rather than just dropped to a lower
@@ -132,8 +133,8 @@ function paintRail(z) {
 
 function jumpToLine(index) {
   if (!playing) begin();
-  // Land just as the line comes into focus, with its hold still ahead.
-  walk.jumpTo(stationOf(index) + IN_END);
+  // Arrive just as the line comes into focus, with its hold still ahead.
+  walk.travelTo(stationOf(index) + IN_END);
   if (ended) {
     ended = false;
     endLayer.classList.add("is-gone");
@@ -171,9 +172,12 @@ endLayer.addEventListener("click", () => {
 function frame(now) {
   const delta = Math.min(0.05, (now - last) / 1000);
   last = now;
-  const { position } = walk.update(delta);
+  const { position, travelling } = walk.update(delta);
   if (playing) {
+    // The poem keeps tracking position through a glide, but the layer is
+    // faded out: crossing ten stations in a second would otherwise strobe.
     poem.update(position);
+    poemLayer.style.opacity = travelling ? "0" : "1";
     paintRail(position.z);
   }
   if (playing) {

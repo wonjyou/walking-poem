@@ -22,12 +22,13 @@ filesystem and deploy as a static site with no build step.
 ## Walk
 
 - Click anywhere on the cover, or press <kbd>↑</kbd>, to begin. *The Beauty* fades in over 14 seconds.
-- **Desktop** — arrow keys or WASD to move and turn; drag the woods to look around, including up at
-  the sun and the clouds. Hover the speaker to change volume, click it to mute.
+- **Desktop** — arrow keys or WASD to move and turn, or the scroll wheel to walk (scroll down to go
+  forward). Drag the woods to look around, including up at the sun and the clouds. Hover the speaker
+  to change volume, click it to mute.
 - **Touch** — drag up and down to walk, left and right to turn. The volume slider stays out, since
   there is no hover to open it with.
-- The rail down the right edge shows where you are in the poem. Click any mark to go straight to
-  that line.
+- The rail down the right edge shows where you are in the poem. Click any mark and the walk travels
+  the road to it, the poem fading out and back as you go.
 - Muting eases the sound down over about a second rather than cutting it.
 - Walk on past the last line and the wood gives out into white. The closing card starts the whole
   thing over from the cover.
@@ -35,9 +36,10 @@ filesystem and deploy as a static site with no build step.
 ## What is in the wood
 
 The road wanders, and forks. The grassy road leaves at the shallower angle, so a walker holding
-their line drifts onto it — the one less travelled by is the one you take — while the road you
-didn't take stays trodden smooth and bare. A gentle pull keeps you on whichever you are nearer;
-steer and you still cross over.
+their line drifts onto it — the one less travelled by is the one you take. It is still a path: a
+shallow trough with a bare thread worn down its middle, under grass and bushes growing over it. The
+road you didn't take stays trodden smooth and bare. A gentle pull keeps you on whichever you are
+nearer; steer and you still cross over.
 
 The walk runs a full year. Blossom and fresh green at the trailhead give way to deep summer, then to
 a yellow wood, and finally to bare brown crowns over snow. A shower comes through mid-spring, greying

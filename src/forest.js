@@ -599,11 +599,12 @@ function addClouds(scene, lowPower) {
 function groundHeight(x, z, worn, wild) {
   return (
     (fbm(x * 0.045, z * 0.045) - 0.5) * 2.6 +
-    // The bare road has been walked into a smooth hollow; the grassy one has
-    // not, so it keeps the roughness of the wood either side of it.
-    (fbm(x * 0.16, z * 0.16) - 0.5) * 0.5 * (1 - worn * 0.75) -
+    // The bare road has been walked into a smooth hollow. The grassy one is
+    // still a path -- a shallower trough, and rougher, because less of it has
+    // been walked flat.
+    (fbm(x * 0.16, z * 0.16) - 0.5) * 0.5 * (1 - worn * 0.7 - wild * 0.3) -
     worn * 0.42 -
-    wild * 0.08
+    wild * 0.17
   );
 }
 
@@ -635,7 +636,13 @@ function groundColor(n, patch, worn, wild, out) {
   setTriple(out, gFloor);
   mixTriple(out, gScatter, n * 0.55 + patch * 0.35);
   shadeTriple(out, (n - 0.5) * 0.06 * gMottle);
-  if (wild > 0.02) mixTriple(out, gVerge, wild * 0.88);
+  if (wild > 0.02) {
+    mixTriple(out, gVerge, wild * 0.62);
+    // Squared, so it draws only down the middle: the bare thread of a track
+    // under the grass, rather than an evenly grassed strip that reads as more
+    // forest floor. It wanted wear; it has had a little.
+    mixTriple(out, gRoad, wild * wild * 0.55);
+  }
   if (worn > 0.02) mixTriple(out, gRoad, worn * 0.92);
   return out;
 }
@@ -833,6 +840,9 @@ function addUndergrowth(scene, lowPower) {
     const x = road + (hash(guard, 9) - 0.5) * 62;
     const mix = pathMix(x, z);
     if (mix.worn > 0.3) continue; // the road not taken is trodden bare
+    // Thinned rather than cleared down the middle of the grassy road, so the
+    // outline of a path survives the greenery growing over it.
+    if (mix.wild > 0.6 && hash(guard, 101) > 0.3) continue;
 
     const y = groundHeight(x, z, mix.worn, mix.wild);
     const big = hash(guard, 31);

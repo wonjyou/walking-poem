@@ -5,6 +5,15 @@ const EYE = 1.68;
 const STICK = 78; // pixels of drag for a full push
 const DEAD = 10; // pixels of slop before anything moves
 
+// A wheel notch is a shove that fades, not a jump to a new position: it feeds
+// the same drive input the keys do, so it accelerates, bobs and holds to the
+// road identically. Scrolling down walks forward, the way scrolling down
+// advances any long read.
+const WHEEL_GAIN = 0.0055;
+const WHEEL_FADE = 3.6; // per second
+const WHEEL_LINE = 16; // deltaMode 1 is lines, 2 is pages
+const WHEEL_PAGE = 400;
+
 function clamp(v) {
   return Math.max(-1, Math.min(1, v));
 }
@@ -36,6 +45,8 @@ export function createWalk(camera, canvas) {
   let originX = 0;
   let originY = 0;
   const stick = { drive: 0, turn: 0 };
+  let wheel = 0;
+  let glide = null;
   let bob = 0;
   const heading = new Vector3();
   const euler = new Euler(0, 0, 0, "YXZ");
@@ -114,6 +125,19 @@ export function createWalk(camera, canvas) {
   canvas.addEventListener("pointerup", endDrag);
   canvas.addEventListener("pointercancel", endDrag);
 
+  window.addEventListener(
+    "wheel",
+    (event) => {
+      if (!started) return;
+      event.preventDefault();
+      let dy = event.deltaY;
+      if (event.deltaMode === 1) dy *= WHEEL_LINE;
+      else if (event.deltaMode === 2) dy *= WHEEL_PAGE;
+      wheel = clamp(wheel + dy * WHEEL_GAIN);
+    },
+    { passive: false },
+  );
+
   // A held key survives losing focus otherwise, and you come back walking.
   window.addEventListener("blur", () => clearInput());
 
@@ -126,6 +150,7 @@ export function createWalk(camera, canvas) {
     steering = false;
     stick.drive = 0;
     stick.turn = 0;
+    wheel = 0;
   }
 
   return {
@@ -135,18 +160,25 @@ export function createWalk(camera, canvas) {
     position() {
       return camera.position;
     },
-    // Used by the rail. Lands on the road at that point, facing down it, so a
-    // jump never drops you into the trees or looking the wrong way.
-    jumpTo(z) {
-      const lane = pathCenters(z);
-      const x = lane.forked ? lane.wild : lane.worn;
-      camera.position.set(x, groundAt(x, z) + EYE, z);
-      camera.rotation.set(0, 0, 0);
-      speed = 0;
-      bob = 0;
+    // Used by the rail. Travels the road to that point rather than cutting to
+    // it, over a time that grows with the distance, and arrives facing down
+    // the road so a jump never leaves you looking into the trees.
+    travelTo(z) {
+      const from = camera.position.z;
       clearInput();
+      speed = 0;
+      glide = {
+        from,
+        to: z,
+        t: 0,
+        span: Math.min(1.9, Math.max(0.75, Math.abs(z - from) / 95)),
+      };
+    },
+    travelling() {
+      return glide !== null;
     },
     reset() {
+      glide = null;
       camera.position.set(startX, groundAt(startX, START_Z) + EYE, START_Z);
       camera.rotation.set(0, 0, 0);
       speed = 0;
@@ -154,7 +186,29 @@ export function createWalk(camera, canvas) {
       clearInput();
     },
     update(delta) {
-      if (!started) return { moving: false, position: camera.position };
+      if (!started) return { moving: false, position: camera.position, travelling: false };
+
+      if (glide) {
+        glide.t = Math.min(1, glide.t + delta / glide.span);
+        const e = glide.t * glide.t * (3 - 2 * glide.t);
+        camera.position.z = glide.from + (glide.to - glide.from) * e;
+
+        const lane = pathCenters(camera.position.z);
+        const road = lane.forked ? lane.wild : lane.worn;
+        const pull = Math.min(1, delta * 7);
+        camera.position.x += (road - camera.position.x) * pull;
+        camera.position.y = groundAt(camera.position.x, camera.position.z) + EYE;
+
+        // Ease the heading back down the road too, so arriving never leaves
+        // you facing the trees.
+        euler.setFromQuaternion(camera.quaternion);
+        euler.y += (0 - euler.y) * pull;
+        euler.x += (0 - euler.x) * pull;
+        camera.quaternion.setFromEuler(euler);
+
+        if (glide.t >= 1) glide = null;
+        return { moving: true, position: camera.position, travelling: true };
+      }
 
       const turn = clamp(Number(keys.right) - Number(keys.left) + stick.turn);
       if (turn) {
@@ -163,7 +217,8 @@ export function createWalk(camera, canvas) {
         camera.quaternion.setFromEuler(euler);
       }
 
-      const drive = clamp(Number(keys.forward) - Number(keys.back) + stick.drive);
+      const drive = clamp(Number(keys.forward) - Number(keys.back) + stick.drive + wheel);
+      wheel -= wheel * Math.min(1, delta * WHEEL_FADE);
       const target = drive * SPEED;
       speed += (target - speed) * Math.min(1, delta * 6);
 
@@ -195,7 +250,7 @@ export function createWalk(camera, canvas) {
       const sway = Math.sin(bob) * 0.045 * Math.min(1, Math.abs(speed) / SPEED);
       camera.position.y += (floor + EYE + sway - camera.position.y) * Math.min(1, delta * 10);
 
-      return { moving: Math.abs(speed) > 0.4, position: camera.position };
+      return { moving: Math.abs(speed) > 0.4, position: camera.position, travelling: false };
     },
   };
 }

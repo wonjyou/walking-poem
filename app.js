@@ -22246,9 +22246,10 @@ uniform float uSeasonFull;
     };
   }
   function groundHeight(x, z, worn, wild) {
-    return (fbm(x * 0.045, z * 0.045) - 0.5) * 2.6 + // The bare road has been walked into a smooth hollow; the grassy one has
-    // not, so it keeps the roughness of the wood either side of it.
-    (fbm(x * 0.16, z * 0.16) - 0.5) * 0.5 * (1 - worn * 0.75) - worn * 0.42 - wild * 0.08;
+    return (fbm(x * 0.045, z * 0.045) - 0.5) * 2.6 + // The bare road has been walked into a smooth hollow. The grassy one is
+    // still a path -- a shallower trough, and rougher, because less of it has
+    // been walked flat.
+    (fbm(x * 0.16, z * 0.16) - 0.5) * 0.5 * (1 - worn * 0.7 - wild * 0.3) - worn * 0.42 - wild * 0.17;
   }
   function groundAt(x, z) {
     const mix = pathMix(x, z);
@@ -22271,7 +22272,10 @@ uniform float uSeasonFull;
     setTriple(out, gFloor);
     mixTriple(out, gScatter, n * 0.55 + patch * 0.35);
     shadeTriple(out, (n - 0.5) * 0.06 * gMottle);
-    if (wild > 0.02) mixTriple(out, gVerge, wild * 0.88);
+    if (wild > 0.02) {
+      mixTriple(out, gVerge, wild * 0.62);
+      mixTriple(out, gRoad, wild * wild * 0.55);
+    }
     if (worn > 0.02) mixTriple(out, gRoad, worn * 0.92);
     return out;
   }
@@ -22423,6 +22427,7 @@ uniform float uSeasonFull;
       const x = road + (hash(guard, 9) - 0.5) * 62;
       const mix = pathMix(x, z);
       if (mix.worn > 0.3) continue;
+      if (mix.wild > 0.6 && hash(guard, 101) > 0.3) continue;
       const y = groundHeight(x, z, mix.worn, mix.wild);
       const big = hash(guard, 31);
       const w = 0.3 + big * 0.55 + mix.wild * 0.38;
@@ -22882,6 +22887,10 @@ uniform float uSeasonFull;
   var EYE = 1.68;
   var STICK = 78;
   var DEAD = 10;
+  var WHEEL_GAIN = 55e-4;
+  var WHEEL_FADE = 3.6;
+  var WHEEL_LINE = 16;
+  var WHEEL_PAGE = 400;
   function clamp2(v) {
     return Math.max(-1, Math.min(1, v));
   }
@@ -22908,6 +22917,8 @@ uniform float uSeasonFull;
     let originX = 0;
     let originY = 0;
     const stick = { drive: 0, turn: 0 };
+    let wheel = 0;
+    let glide = null;
     let bob = 0;
     const heading = new Vector3();
     const euler = new Euler(0, 0, 0, "YXZ");
@@ -22974,6 +22985,18 @@ uniform float uSeasonFull;
     }
     canvas2.addEventListener("pointerup", endDrag);
     canvas2.addEventListener("pointercancel", endDrag);
+    window.addEventListener(
+      "wheel",
+      (event) => {
+        if (!started) return;
+        event.preventDefault();
+        let dy = event.deltaY;
+        if (event.deltaMode === 1) dy *= WHEEL_LINE;
+        else if (event.deltaMode === 2) dy *= WHEEL_PAGE;
+        wheel = clamp2(wheel + dy * WHEEL_GAIN);
+      },
+      { passive: false }
+    );
     window.addEventListener("blur", () => clearInput());
     function clearInput() {
       keys.forward = false;
@@ -22984,6 +23007,7 @@ uniform float uSeasonFull;
       steering = false;
       stick.drive = 0;
       stick.turn = 0;
+      wheel = 0;
     }
     return {
       start() {
@@ -22992,18 +23016,25 @@ uniform float uSeasonFull;
       position() {
         return camera2.position;
       },
-      // Used by the rail. Lands on the road at that point, facing down it, so a
-      // jump never drops you into the trees or looking the wrong way.
-      jumpTo(z) {
-        const lane = pathCenters(z);
-        const x = lane.forked ? lane.wild : lane.worn;
-        camera2.position.set(x, groundAt(x, z) + EYE, z);
-        camera2.rotation.set(0, 0, 0);
-        speed = 0;
-        bob = 0;
+      // Used by the rail. Travels the road to that point rather than cutting to
+      // it, over a time that grows with the distance, and arrives facing down
+      // the road so a jump never leaves you looking into the trees.
+      travelTo(z) {
+        const from = camera2.position.z;
         clearInput();
+        speed = 0;
+        glide = {
+          from,
+          to: z,
+          t: 0,
+          span: Math.min(1.9, Math.max(0.75, Math.abs(z - from) / 95))
+        };
+      },
+      travelling() {
+        return glide !== null;
       },
       reset() {
+        glide = null;
         camera2.position.set(startX, groundAt(startX, START_Z) + EYE, START_Z);
         camera2.rotation.set(0, 0, 0);
         speed = 0;
@@ -23011,14 +23042,31 @@ uniform float uSeasonFull;
         clearInput();
       },
       update(delta) {
-        if (!started) return { moving: false, position: camera2.position };
+        if (!started) return { moving: false, position: camera2.position, travelling: false };
+        if (glide) {
+          glide.t = Math.min(1, glide.t + delta / glide.span);
+          const e = glide.t * glide.t * (3 - 2 * glide.t);
+          camera2.position.z = glide.from + (glide.to - glide.from) * e;
+          const lane2 = pathCenters(camera2.position.z);
+          const road2 = lane2.forked ? lane2.wild : lane2.worn;
+          const pull = Math.min(1, delta * 7);
+          camera2.position.x += (road2 - camera2.position.x) * pull;
+          camera2.position.y = groundAt(camera2.position.x, camera2.position.z) + EYE;
+          euler.setFromQuaternion(camera2.quaternion);
+          euler.y += (0 - euler.y) * pull;
+          euler.x += (0 - euler.x) * pull;
+          camera2.quaternion.setFromEuler(euler);
+          if (glide.t >= 1) glide = null;
+          return { moving: true, position: camera2.position, travelling: true };
+        }
         const turn = clamp2(Number(keys.right) - Number(keys.left) + stick.turn);
         if (turn) {
           euler.setFromQuaternion(camera2.quaternion);
           euler.y -= turn * TURN * delta;
           camera2.quaternion.setFromEuler(euler);
         }
-        const drive = clamp2(Number(keys.forward) - Number(keys.back) + stick.drive);
+        const drive = clamp2(Number(keys.forward) - Number(keys.back) + stick.drive + wheel);
+        wheel -= wheel * Math.min(1, delta * WHEEL_FADE);
         const target = drive * SPEED;
         speed += (target - speed) * Math.min(1, delta * 6);
         heading.set(0, 0, -1).applyQuaternion(camera2.quaternion);
@@ -23035,7 +23083,7 @@ uniform float uSeasonFull;
         const floor = groundAt(camera2.position.x, camera2.position.z);
         const sway = Math.sin(bob) * 0.045 * Math.min(1, Math.abs(speed) / SPEED);
         camera2.position.y += (floor + EYE + sway - camera2.position.y) * Math.min(1, delta * 10);
-        return { moving: Math.abs(speed) > 0.4, position: camera2.position };
+        return { moving: Math.abs(speed) > 0.4, position: camera2.position, travelling: false };
       }
     };
   }
@@ -23046,6 +23094,7 @@ uniform float uSeasonFull;
   var endLayer = document.getElementById("ending");
   var whiteout = document.getElementById("whiteout");
   var rail = document.getElementById("rail");
+  var poemLayer = document.getElementById("poem");
   var coarse = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
   var lowPower = coarse || Math.min(window.innerWidth, window.innerHeight) < 620;
   var renderer = new WebGLRenderer({
@@ -23135,7 +23184,7 @@ uniform float uSeasonFull;
   }
   function jumpToLine(index) {
     if (!playing) begin();
-    walk.jumpTo(stationOf(index) + IN_END);
+    walk.travelTo(stationOf(index) + IN_END);
     if (ended) {
       ended = false;
       endLayer.classList.add("is-gone");
@@ -23166,9 +23215,10 @@ uniform float uSeasonFull;
   function frame(now) {
     const delta = Math.min(0.05, (now - last) / 1e3);
     last = now;
-    const { position } = walk.update(delta);
+    const { position, travelling } = walk.update(delta);
     if (playing) {
       poem.update(position);
+      poemLayer.style.opacity = travelling ? "0" : "1";
       paintRail(position.z);
     }
     if (playing) {

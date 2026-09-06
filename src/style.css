@@ -76,6 +76,7 @@ body {
   padding-bottom: 20vh;
   overflow: hidden;
   pointer-events: none;
+  transition: opacity 0.45s var(--ease);
 }
 
 .veil {
