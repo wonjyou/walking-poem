@@ -1,0 +1,16 @@
+{
+  "name": "walking-poem",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=iife --outfile=app.js",
+    "watch": "esbuild src/main.js --bundle --format=iife --outfile=app.js --watch"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
