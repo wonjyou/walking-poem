@@ -2,12 +2,16 @@
 
 A walk through a wood, in which Robert Frost's poem arrives one line at a time as you follow the road.
 
+**[▶ Try it live](https://wonjyou.github.io/walking-poem/)**
+
+[![A low-poly wood with a dirt road running ahead and the line "Two roads diverged in a yellow wood," floating over it](docs/screenshot.png)](https://wonjyou.github.io/walking-poem/)
+
 Built with [Three.js](https://threejs.org). No framework, no bundler config beyond a single esbuild
 call, and no server required.
 
 ## Open it
 
-Double-click `index.html`, or open that file from your browser.
+Walk it online at **https://wonjyou.github.io/walking-poem/**, or double-click `index.html`, or open that file from your browser.
 
 If you change anything under `src/`, rebuild the bundle first:
 
